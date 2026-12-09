@@ -1,0 +1,64 @@
+@baseUrl = http://localhost:4000/api
+
+### Kiểm tra server
+GET {{baseUrl}}/health
+
+### Lấy tất cả sản phẩm
+GET {{baseUrl}}/products
+
+### Lọc theo tên và danh mục
+GET {{baseUrl}}/products?keyword=áo&category=Nữ
+
+### Lấy một sản phẩm
+GET {{baseUrl}}/products/2
+
+### Thêm sản phẩm - mong đợi 201
+POST {{baseUrl}}/products
+Content-Type: application/json
+
+{
+  "name": "Mấn đội đầu thêu tay",
+  "price": 320000,
+  "category": "Phụ kiện",
+  "stock": 10,
+  "image": "/assets/sac-viet/tui-luc-binh.png",
+  "description": "Phụ kiện hoàn thiện trang phục áo dài."
+}
+
+### Thêm sai dữ liệu - mong đợi 400
+POST {{baseUrl}}/products
+Content-Type: application/json
+
+{
+  "name": "",
+  "price": -5
+}
+
+### Sửa sản phẩm - mong đợi 200
+PUT {{baseUrl}}/products/1
+Content-Type: application/json
+
+{
+  "price": 920000,
+  "stock": 10
+}
+
+### Cập nhật tồn kho - bài tập về nhà
+PATCH {{baseUrl}}/products/1/stock
+Content-Type: application/json
+
+{
+  "stock": 8
+}
+
+### Danh mục - bài tập về nhà
+GET {{baseUrl}}/products/categories
+
+### Xóa sản phẩm - mong đợi 204
+DELETE {{baseUrl}}/products/12
+
+### Gọi lại sản phẩm đã xóa - mong đợi 404
+GET {{baseUrl}}/products/12
+
+### Route không tồn tại - mong đợi 404
+GET {{baseUrl}}/xyz
