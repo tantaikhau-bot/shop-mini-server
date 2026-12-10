@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "node --watch --env-file=.env src/server.js",
     "start": "node --env-file=.env src/server.js",
-    "test": "node --test"
+    "test": "node --env-file=.env --test"
   },
   "dependencies": {
     "cors": "^2.8.5",
-    "express": "^5.1.0"
+    "express": "^5.1.0",
+    "mysql2": "^3.26.4",
+    "zod": "^4.6.7"
   }
 }
