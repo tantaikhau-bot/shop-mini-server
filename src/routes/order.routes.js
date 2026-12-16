@@ -1,3 +1,4 @@
+import {requireAuth,requireRole} from "../middlewares/auth.js";
 import { Router } from "express";
 import * as orderController from "../controllers/order.controller.js";
 import { validate } from "../middlewares/validate.js";
@@ -6,9 +7,11 @@ import { orderQuerySchema, orderSchema, orderStatusSchema } from "../validators/
 
 const router = Router();
 
-router.get("/", validate(orderQuerySchema, "query"), orderController.getAll);
+router.use(requireAuth);
+router.get("/my", orderController.getMine);
+router.get("/", requireRole("admin"), validate(orderQuerySchema, "query"), orderController.getAll);
 router.get("/:id", validate(idParamSchema, "params"), orderController.getById);
 router.post("/", validate(orderSchema), orderController.create);
-router.patch("/:id/status", validate(idParamSchema, "params"), validate(orderStatusSchema), orderController.updateStatus);
+router.patch("/:id/status", requireRole("admin"), validate(idParamSchema, "params"), validate(orderStatusSchema), orderController.updateStatus);
 
 export default router;

@@ -5,10 +5,17 @@ import { idParamSchema, productQuerySchema, productSchema } from "../validators/
 
 const router = Router();
 
+import { requireAuth, requireRole } from "../middlewares/auth.js";
+// ...các import cũ giữ nguyên
+
+const adminOnly = [requireAuth, requireRole("admin")];
+
 router.get("/", validate(productQuerySchema, "query"), productController.getAll);
 router.get("/:id", validate(idParamSchema, "params"), productController.getById);
-router.post("/", validate(productSchema), productController.create);
-router.put("/:id", validate(idParamSchema, "params"), validate(productSchema), productController.update);
-router.delete("/:id", validate(idParamSchema, "params"), productController.remove);
 
+router.post("/", ...adminOnly, validate(productSchema), productController.create);
+router.put("/:id", ...adminOnly, validate(idParamSchema, "params"),
+  validate(productSchema), productController.update);
+router.delete("/:id", ...adminOnly, validate(idParamSchema, "params"),
+  productController.remove);
 export default router;

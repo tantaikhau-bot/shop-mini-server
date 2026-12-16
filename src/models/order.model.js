@@ -7,7 +7,9 @@ export async function create({ customerName, phone, address, items, userId = nul
     await conn.beginTransaction();
     let total = 0;
     const lines = [];
-    for (const { productId, quantity } of items) {
+    const quantities = new Map();
+    for (const {productId,quantity} of items) quantities.set(productId,(quantities.get(productId)||0)+quantity);
+    for (const [productId,quantity] of [...quantities].sort(([a],[b])=>a-b)) {
       const [rows] = await conn.query("SELECT id, name, price, stock FROM products WHERE id = ? FOR UPDATE", [productId]);
       const product = rows[0];
       if (!product) throw new HttpError(400, `Sản phẩm #${productId} không tồn tại`);
@@ -62,7 +64,9 @@ export async function updateStatus(id, status) {
     await conn.beginTransaction();
     const [orders] = await conn.query("SELECT id, status FROM orders WHERE id = ? FOR UPDATE", [id]);
     const order = orders[0];
-    if (!order) return undefined;
+    if (!order) throw new HttpError(404,"Không tìm thấy đơn hàng");
+    const next = {pending:["confirmed","cancelled"],confirmed:["shipping","cancelled"],shipping:["done","cancelled"]};
+    if (!next[order.status]?.includes(status)) throw new HttpError(409,"Trạng thái đơn hàng không hợp lệ");
     if (status === "cancelled" && order.status !== "cancelled") {
       const [items] = await conn.query("SELECT product_id AS productId, quantity FROM order_items WHERE order_id = ?", [id]);
       for (const item of items) await conn.query("UPDATE products SET stock = stock + ? WHERE id = ?", [item.quantity, item.productId]);
@@ -76,4 +80,12 @@ export async function updateStatus(id, status) {
   } finally {
     conn.release();
   }
+}
+export async function findByUser(userId) {
+  const [rows] = await pool.query(
+    `SELECT id, total, status, created_at AS createdAt
+     FROM orders WHERE user_id = ? ORDER BY id DESC`,
+    [userId]
+  );
+  return rows;
 }

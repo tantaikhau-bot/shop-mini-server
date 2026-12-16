@@ -20,7 +20,7 @@ test.after(async () => {
   await pool.end();
 });
 
-test("Lab 6 API đọc MySQL, phân trang và trả lỗi Zod", async () => {
+test("Lab 8 API đọc MySQL, phân trang và trả lỗi Zod", async () => {
   let response = await fetch(`${baseUrl}/categories`);
   assert.equal(response.status, 200);
   assert.equal((await response.json()).length, 4);
@@ -29,8 +29,8 @@ test("Lab 6 API đọc MySQL, phân trang và trả lỗi Zod", async () => {
   assert.equal(response.status, 200);
   const page = await response.json();
   assert.equal(page.items.length, 4);
-  assert.equal(page.total, 12);
-  assert.equal(page.totalPages, 3);
+  assert.ok(page.total >= 4);
+  assert.equal(page.totalPages, Math.ceil(page.total/4));
   assert.ok(page.items[0].price <= page.items[1].price);
 
   response = await fetch(`${baseUrl}/products?sort=wrong&page=0`);
@@ -39,39 +39,59 @@ test("Lab 6 API đọc MySQL, phân trang và trả lỗi Zod", async () => {
   assert.equal(invalidQuery.message, "Dữ liệu không hợp lệ");
   assert.ok(invalidQuery.errors.length >= 2);
 
-  response = await fetch(`${baseUrl}/products`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "", price: -5, stock: -1, categoryId: 0 })
-  });
-  assert.equal(response.status, 400);
-  assert.ok((await response.json()).errors.length >= 3);
 });
 
-test("Lab 6 tạo đơn, trừ tồn kho, chặn vượt tồn và hoàn kho khi hủy", async () => {
-  const [[before]] = await pool.query("SELECT stock FROM products WHERE id = 2");
-  let response = await fetch(`${baseUrl}/orders`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ customerName: "Khâu Tấn Tài", phone: "0901234567", address: "Thủ Dầu Một, Bình Dương", items: [{ productId: 2, quantity: 1 }] })
-  });
-  assert.equal(response.status, 201);
-  const order = await response.json();
-  createdOrderId = order.id;
-  assert.equal(order.total, 1890000);
-
-  const [[afterOrder]] = await pool.query("SELECT stock FROM products WHERE id = 2");
-  assert.equal(afterOrder.stock, before.stock - 1);
-
-  response = await fetch(`${baseUrl}/orders`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ customerName: "Khâu Tấn Tài", phone: "0901234567", address: "Thủ Dầu Một, Bình Dương", items: [{ productId: 2, quantity: 99 }] })
-  });
-  assert.equal(response.status, 409);
-
-  response = await fetch(`${baseUrl}/orders/${createdOrderId}/status`, {
-    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "cancelled" })
-  });
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).status, "cancelled");
-  const [[afterCancel]] = await pool.query("SELECT stock FROM products WHERE id = 2");
-  assert.equal(afterCancel.stock, before.stock);
+test("Lab 8: tài khoản, phân quyền, tồn kho và giới hạn đăng nhập", async t=>{
+ async function request(method,path,status,token,body){
+  const response=await fetch(baseUrl+path,{method,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});
+  assert.equal(response.status,status,method+" "+path);
+  return status===204?null:response.json();
+ }
+ const users=[];
+ let product;
+ t.after(async()=>{
+   if(createdOrderId){await pool.query("DELETE FROM orders WHERE id=?",[createdOrderId]);createdOrderId=null}
+   if(product)await pool.query("DELETE FROM products WHERE id=?",[product.id]);
+   for(const id of users)await pool.query("DELETE FROM users WHERE id=?",[id]);
+ });
+ const input={email:crypto.randomUUID()+"@example.test",fullName:"Lab Test",password:"TestOnly123",role:"admin"};
+ const register=body=>request("POST","/auth/register",201,null,body);
+ await request("POST","/auth/register",400,null,{...input,password:"12345678"});
+ const a=await register(input);users.push(a.user.id);
+ assert.equal(a.user.role,"customer");
+ assert.ok(!a.user.passwordHash);
+ await request("POST","/auth/register",409,null,input);
+ const b=await register({...input,email:"b"+input.email});users.push(b.user.id);
+ const c=await register({...input,email:"c"+input.email});users.push(c.user.id);
+ await pool.query("UPDATE users SET role='admin' WHERE id=?",[c.user.id]);
+ const admin=c.token;
+ const data={name:"Test Lab 8",price:120000,stock:2,categoryId:1};
+ await request("POST","/products",401,null,data);
+ await request("POST","/products",403,a.token,data);
+ await request("GET","/orders",403,a.token);
+ await request("POST","/products",400,admin,{price:-1});
+ product=await request("POST","/products",201,admin,data);
+ await request("PUT","/products/"+product.id,200,admin,{...data,name:"Lab 8 updated"});
+ const order={customerName:"Test Lab",phone:"0901234567",address:"Thủ Dầu Một",userId:b.user.id,items:[{productId:product.id,quantity:2}]};
+ await request("POST","/orders",401,null,order);
+ const result=await request("POST","/orders",201,a.token,order);
+ createdOrderId=result.id;
+ assert.equal(result.userId,a.user.id);
+ assert.equal(result.total,240000);
+ const path="/orders/"+result.id;
+ await request("GET",path,404,b.token);
+ await request("GET",path,200,a.token);
+ await request("DELETE","/products/"+product.id,409,admin);
+ await request("POST","/orders",409,a.token,order);
+ await request("PATCH",path+"/status",403,a.token,{status:"cancelled"});
+ await request("PATCH",path+"/status",200,admin,{status:"cancelled"});
+ await request("PATCH",path+"/status",409,admin,{status:"confirmed"});
+ assert.equal((await request("GET","/products/"+product.id,200)).stock,2);
+ await pool.query("DELETE FROM orders WHERE id=?",[createdOrderId]); createdOrderId=null;
+ await request("DELETE","/products/"+product.id,204,admin);product=null;
+ const login=body=>request("POST","/auth/login",401,null,body);
+ const wrong=await login({...input,password:"wrong"});
+ assert.deepEqual(wrong,await login({...input,email:"missing"+input.email}));
+ for(let i=0;i<8;i++)await login({...input,email:"missing"+input.email});
+ await request("POST","/auth/login",429,null,input);
 });

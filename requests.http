@@ -1,39 +1,78 @@
-@api = http://localhost:4000/api
+@base = http://localhost:4000/api
+@token = dán-token-vào-đây
+
+### Đăng ký
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "fullName": "Nguyễn Văn An", "email": "an@example.com", "password": "MatKhau123" }
+
+### Đăng nhập
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.com", "password": "MatKhau123" }
+
+### Tôi là ai
+GET {{base}}/auth/me
+Authorization: Bearer {{token}}
+
+### Thêm sản phẩm (khách thường: 403, admin: 201)
+POST {{base}}/products
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Mũ lưỡi trai", "price": 120000, "stock": 10, "categoryId": 1 }
+
+### Đơn của tôi
+GET {{base}}/orders/my
+Authorization: Bearer {{token}}
+
+
+@orderId = 1
 
 ### 1. Danh mục từ MySQL
-GET {{api}}/categories
+GET {{base}}/categories
 
 ### 2. Phân trang và sắp xếp
-GET {{api}}/products?page=1&limit=4&sort=price_asc
+GET {{base}}/products?page=1&limit=4&sort=price_asc
 
 ### 3. Dữ liệu query sai - 400 có errors[]
-GET {{api}}/products?sort=wrong&page=0
+GET {{base}}/products?sort=wrong&page=0
 
 ### 4. Tạo sản phẩm sai - 400 có errors[]
-POST {{api}}/products
+POST {{base}}/products
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {"name":"","price":-1,"stock":-1,"categoryId":0}
 
 ### 5. Tạo đơn hàng thành công - 201
-POST {{api}}/orders
+POST {{base}}/orders
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {"customerName":"Khâu Tấn Tài","phone":"0901234567","address":"Thủ Dầu Một, Bình Dương","items":[{"productId":2,"quantity":1}]}
 
 ### 6. Vượt tồn kho - 409
-POST {{api}}/orders
+POST {{base}}/orders
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {"customerName":"Khâu Tấn Tài","phone":"0901234567","address":"Thủ Dầu Một, Bình Dương","items":[{"productId":2,"quantity":99}]}
 
 ### 7. Xem và hủy đơn (thay 1 bằng id trả về)
-GET {{api}}/orders/1
+GET {{base}}/orders/{{orderId}}
+Authorization: Bearer {{token}}
 
 ### 8. Bài tập thêm: lọc trạng thái, hủy đơn hoàn kho
-GET {{api}}/orders?status=pending
+GET {{base}}/orders?status=pending
+Authorization: Bearer {{token}}
 
-PATCH {{api}}/orders/1/status
+### Admin hủy đơn
+
+PATCH {{base}}/orders/{{orderId}}/status
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {"status":"cancelled"}
