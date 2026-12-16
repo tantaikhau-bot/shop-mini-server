@@ -7,7 +7,7 @@ import { errorHandler, notFound } from "./middlewares/errorHandler.js";
 
 const app = express();
 
-app.use(cors());
+app.use(cors({ origin: process.env.CLIENT_URL }));
 app.use(express.json());
 app.get("/api/health", (_req, res) => res.json({ status: "ok", time: new Date().toISOString() }));
 app.use("/api/products", productRoutes);
